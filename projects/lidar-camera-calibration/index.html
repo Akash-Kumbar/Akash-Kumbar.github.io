@@ -15,7 +15,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link href="https://fonts.googleapis.com/css2?family=Source+Sans+Pro:wght@200;300;400;600;700;900&amp;display=swap" rel="stylesheet">
     <link rel="stylesheet" type="text/css" href="../../assets/css/style.css" />
-    <title>LiDAR–Camera Calibration | Akash Kumbar</title>
+    <title>LiDAR-camera calibration with a hybrid target | Akash Kumbar</title>
+    <meta name="description" content="A technical account of hybrid ChArUco and reflective-target LiDAR-camera calibration: feature extraction, multi-frame extrinsic optimization, and motion-related residual analysis." />
+    <link rel="stylesheet" href="calibration.css" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E✌️%3C/text%3E%3C/svg%3E">
 </head>
 
@@ -28,97 +30,311 @@
         <button id="theme-toggle" type="button" aria-label="Enable dark mode">🌙</button>
     </header>
 
-    <main class="project-shell project-detail">
+    <main class="project-shell project-detail calibration-article">
         <header class="project-detail-header">
-            <a class="project-back" href="../index.html">← Back to Projects</a>
-            <h1>LiDAR–Camera Calibration</h1>
-            <p class="project-subtitle">Target-based calibration of six camera intrinsics and camera–LiDAR extrinsics for an autonomous-driving sensor rig</p>
+            <a class="project-back" href="../index.html">← Back to projects</a>
+            <h1>LiDAR-camera calibration with a hybrid target</h1>
+            <p class="project-subtitle">ChArUco board poses, reflective LiDAR features, and a multi-frame extrinsic fit for an autonomous-driving sensor rig</p>
             <dl class="project-facts">
-                <div><dt>Method</dt><dd>Hybrid ChArUco/reflective target, geometric filtering of LiDAR returns, and robust multi-frame optimization for camera–LiDAR extrinsics.</dd></div>
+                <div><dt>Platform</dt><dd>Bodhyaan, I-Hub Data at IIIT Hyderabad; six Teledyne FLIR Blackfly S cameras with Edmund Optics lenses and an Ouster LiDAR</dd></div>
+                <div><dt>Evaluation</dt><dd>Forward camera, 2048 × 1536 images; 128 × 1024 LiDAR returns per scan; 291 image/scan pairs</dd></div>
                 <div><dt>Stack</dt><dd>Python, OpenCV, NumPy, SciPy, scikit-learn, Rerun</dd></div>
-                <div><dt>Hardware</dt><dd>Six Teledyne FLIR Blackfly S cameras and an Ouster OS1-64 LiDAR</dd></div>
             </dl>
             <div class="project-link-row">
-                <a href="https://github.com/Akash-Kumbar/lidar-camera-calibration" target="_blank" rel="noopener noreferrer">GitHub Repository ↗</a>
-                <a href="https://youtu.be/YBAcntvJWEQ" target="_blank" rel="noopener noreferrer">Campus-drive Demo ↗</a>
+                <a href="https://github.com/Akash-Kumbar/lidar-camera-calibration" target="_blank" rel="noopener noreferrer">Calibration code</a>
+                <a href="data/summary.json">Run summary (JSON)</a>
+                <a href="https://youtu.be/YBAcntvJWEQ" target="_blank" rel="noopener noreferrer">Campus-drive demo</a>
             </div>
         </header>
 
         <div class="project-copy">
-            <p>I developed a calibration pipeline for the sensor rig on Bodhyaan, the autonomous vehicle from I-Hub Data at IIIT Hyderabad. The platform combines six Teledyne FLIR Blackfly S cameras with Edmund Optics lenses and an Ouster OS1 64-channel LiDAR.</p>
-            <p>The goal was to recover accurate camera intrinsics and the rigid LiDAR-to-camera transformations needed to project 3D LiDAR measurements into every image. The intrinsic calibration achieved a reported reprojection error below 0.05; the units and averaging method are not specified here.</p>
+            <p>I developed this pipeline to estimate the rigid transform from the LiDAR frame to each camera on Bodhyaan. The target combines a ChArUco pattern with four reflective circles: the camera estimates the board pose from the printed pattern, while the LiDAR measures the circle centers from their reflective returns. Known board geometry connects these measurements.</p>
+            <p>This post follows one forward-camera run, using frames 100 through 390 of the <code>rosbag2_2026_05_22-16_05_38_0</code> sequence. Images and scans are paired by filename stem. Both sensors must produce a valid observation before a frame contributes to the fit. Of 291 paired frames, 282 pass, giving 1,128 correspondences. The final transform has a reprojection RMSE of 4.03 px on 547 selected inliers and 7.31 px across the full correspondence set.</p>
         </div>
 
-        <section class="project-evaluation" aria-labelledby="calibration-validation">
-            <h2 id="calibration-validation">Validation criteria</h2>
+        <figure class="calibration-sequence">
+            <video class="project-video" controls loop muted playsinline preload="metadata" poster="../../assets/images/projects/lidar-camera-calibration/lidar-overlay-poster.webp" width="1024" height="768" aria-label="Depth-colored LiDAR points projected into the forward camera over the calibration sequence">
+                <source src="../../assets/images/projects/lidar-camera-calibration/lidar-overlay-sequence.mp4" type="video/mp4" />
+                <a href="../../assets/images/projects/lidar-camera-calibration/lidar-overlay-sequence.mp4">Download the calibration overlay video.</a>
+            </video>
+            <figcaption>Depth-colored LiDAR returns projected with the fitted extrinsics. This 9-second clip samples the calibration sequence; alignment at the board, people, and building provides a qualitative check. <a href="../../assets/images/projects/lidar-camera-calibration/lidar-overlay-fullres.png" target="_blank" rel="noopener noreferrer">Inspect a full-resolution overlay.</a></figcaption>
+        </figure>
+
+        <nav class="calibration-contents" aria-label="Article contents">
+            <span>In this post</span>
+            <ul>
+                <li><a href="#target">Target geometry</a></li>
+                <li><a href="#camera">Camera observations</a></li>
+                <li><a href="#lidar">LiDAR feature extraction</a></li>
+                <li><a href="#extrinsics">Extrinsic optimization</a></li>
+                <li><a href="#results">Results</a></li>
+                <li><a href="#residuals">Residual analysis</a></li>
+            </ul>
+        </nav>
+
+        <section aria-labelledby="pipeline">
+            <h2 id="pipeline">Two observation pipelines, one transform</h2>
+            <div class="project-copy">
+                <p>For every accepted frame, the camera branch predicts four circle-center pixels from the ChArUco pose. The LiDAR branch extracts four corresponding 3D centers. The reflective circles are never detected directly in the image. Their image coordinates inherit the board-pose estimate and its dependence on the camera intrinsics.</p>
+                <p>The extrinsic solver pools these 3D-to-2D pairs across frames and estimates a single six-degree-of-freedom transform. Camera intrinsics remain fixed during this optimization.</p>
+            </div>
+            <div class="project-gallery calibration-figure">
+                <figure>
+                    <a href="../../assets/images/projects/lidar-camera-calibration/figures/01_pipeline_overview.png" target="_blank" rel="noopener noreferrer">
+                        <img src="../../assets/images/projects/lidar-camera-calibration/figures/01_pipeline_overview.webp" alt="Parallel camera and LiDAR observation pipelines feed two initializers and robust extrinsic optimization." width="2000" height="961" loading="lazy" decoding="async" />
+                    </a>
+                    <figcaption>Camera observations provide target pixels; reflective LiDAR clusters provide the matching 3D centers. Select the figure for the full-resolution image.</figcaption>
+                </figure>
+            </div>
+        </section>
+
+        <section aria-labelledby="target">
+            <h2 id="target">A target with known geometry in both modalities</h2>
+            <div class="project-copy">
+                <p>The physical board is 0.96 m square. A 0.90 m, 9 × 9 ChArUco area uses 10 cm squares and 7 cm <code>DICT_5X5_1000</code> markers, surrounded by a 3 cm retroreflective border. Four reflective circles, each 24 cm in diameter, lie 0.30 m left, right, above, and below the board center. Opposite centers are 0.60 m apart.</p>
+                <p>The circles cover half of the marker slots in a standard 9 × 9 board. Only 20 markers are printed, with IDs 0 through 19, so detection remaps printed IDs to their corresponding slots in the virtual board before interpolating ChArUco corners.</p>
+            </div>
+            <div class="project-gallery calibration-figure">
+                <figure>
+                    <a href="../../assets/images/projects/lidar-camera-calibration/figures/02_calibration_target.png" target="_blank" rel="noopener noreferrer">
+                        <img src="../../assets/images/projects/lidar-camera-calibration/figures/02_calibration_target.webp" alt="Board geometry with labeled reflective circles and ChArUco markers, beside a rectified photograph of the physical target." width="2000" height="1099" loading="lazy" decoding="async" />
+                    </a>
+                    <figcaption>The board model and frame 138 rectified onto the board plane. Marker labels map printed IDs to virtual board slots. Select the figure for the full-resolution image.</figcaption>
+                </figure>
+            </div>
+            <div class="project-copy">
+                <p>The board has two coordinate conventions. The ChArUco frame starts at the top-left chessboard corner, with x to the right, y down, and z into the board. The reflective frame starts at the center, with x to the right, y up, and z toward the sensors. A fixed transform flips y and z and places the reflective origin at (0.45, 0.45, 0) m in ChArUco coordinates.</p>
+            </div>
+            <div class="calibration-equation" role="math" aria-label="Fixed transform from the reflective board frame to the ChArUco frame">
+                <pre>T<sub>Ch←B</sub> = [ 1   0   0   0.45
+          0  -1   0   0.45
+          0   0  -1   0
+          0   0   0   1    ]</pre>
+            </div>
+        </section>
+
+        <section aria-labelledby="camera">
+            <h2 id="camera">Camera intrinsics and board-pose estimation</h2>
+            <div class="project-copy">
+                <p>A separate ChArUco intrinsic calibration used 401 images and produced an overall reprojection RMS of 0.115 px for the forward camera. The extrinsic pipeline reads this calibration from JSON and passes the camera matrix and five distortion coefficients directly to OpenCV's <code>solvePnP</code> and <code>projectPoints</code>. It operates on the raw distorted image coordinates.</p>
+            </div>
             <div class="table-scroll">
                 <table class="evaluation-table">
-                    <caption>Configured acceptance thresholds used to reject unreliable observations.</caption>
-                    <thead><tr><th scope="col">Check</th><th scope="col">Threshold</th><th scope="col">Meaning</th></tr></thead>
+                    <caption>Forward-camera intrinsics at 2048 × 1536 resolution.</caption>
+                    <thead><tr><th scope="col">Parameter</th><th scope="col">Value</th></tr></thead>
                     <tbody>
-                        <tr><th scope="row">Image-side target pose</th><td data-label="Threshold">At least 8 corners; RMSE ≤ 1.5 px</td><td data-label="Meaning">Requires enough ChArUco observations and limits image reprojection error for the board pose.</td></tr>
-                        <tr><th scope="row">LiDAR board fit</th><td data-label="Threshold">RMSE ≤ 2 cm</td><td data-label="Meaning">Limits the residual between detected circle centers and the fitted rigid target geometry.</td></tr>
-                        <tr><th scope="row">Target geometry</th><td data-label="Threshold">Maximum spacing error ≤ 4 cm</td><td data-label="Meaning">Rejects detections whose pairwise circle spacing disagrees with the known target.</td></tr>
-                        <tr><th scope="row">Final extrinsic inliers</th><td data-label="Threshold">Reprojection residual ≤ 6 px</td><td data-label="Meaning">Filters correspondences after robust optimization, before the final least-squares fit.</td></tr>
+                        <tr><th scope="row">Focal lengths (f<sub>x</sub>, f<sub>y</sub>)</th><td data-label="Value">1870.8, 1870.3 px</td></tr>
+                        <tr><th scope="row">Principal point (c<sub>x</sub>, c<sub>y</sub>)</th><td data-label="Value">1058.6, 752.4 px</td></tr>
+                        <tr><th scope="row">Radial coefficients (k<sub>1</sub>, k<sub>2</sub>, k<sub>3</sub>)</th><td data-label="Value">−0.375, 0.279, −0.264</td></tr>
+                        <tr><th scope="row">Tangential coefficients (p<sub>1</sub>, p<sub>2</sub>)</th><td data-label="Value">3.0 × 10<sup>−4</sup>, 3.3 × 10<sup>−4</sup></td></tr>
+                        <tr><th scope="row">Field of view through the distortion model</th><td data-label="Value">63.7° horizontal × 47.4° vertical</td></tr>
                     </tbody>
                 </table>
             </div>
-            <p class="evaluation-note">These are filtering thresholds, not measured calibration accuracy. Camera intrinsic calibration and camera–LiDAR extrinsic alignment are separate evaluations. The campus-drive video below provides a qualitative check of LiDAR-to-image alignment. <a href="https://github.com/Akash-Kumbar/lidar-camera-calibration" target="_blank" rel="noopener noreferrer">Calibration code and parameters ↗</a></p>
-        </section>
-
-        <h2>Sensor platform</h2>
-        <div class="project-gallery two-column">
-            <figure>
-                <img src="../../assets/images/projects/lidar-camera-calibration/car-display.jpg" alt="Bodhyaan autonomous vehicle with the six-camera and LiDAR sensor rig mounted on its roof" loading="lazy" />
-                <figcaption>Bodhyaan, I-Hub Data's autonomous research vehicle at IIIT Hyderabad.</figcaption>
-            </figure>
-            <figure class="project-figure-portrait">
-                <img src="../../assets/images/projects/lidar-camera-calibration/board_on_stand.jpeg" alt="Hybrid ChArUco and retroreflective calibration target on a stand outdoors" loading="lazy" />
-                <figcaption>The target positioned outdoors during sensor calibration.</figcaption>
-            </figure>
-        </div>
-
-        <section class="project-media-section">
-            <h2>A target visible to both sensors</h2>
-            <div class="project-copy">
-                <p>A standard printed board is easy for a camera to detect but gives weak and ambiguous LiDAR returns. I built a 0.96 m square hybrid target with a ChArUco pattern, a retroreflective outer border, and four 24 cm reflective circles. The circle centers form a cross with 0.6 m horizontal and vertical spacing, giving both sensors the same known geometry.</p>
+            <div class="project-gallery calibration-figure">
+                <figure>
+                    <a href="../../assets/images/projects/lidar-camera-calibration/figures/03_camera_intrinsics.png" target="_blank" rel="noopener noreferrer">
+                        <img src="../../assets/images/projects/lidar-camera-calibration/figures/03_camera_intrinsics.webp" alt="Undistortion displacement field and radial displacement curve, with invalid image corners hatched." width="2000" height="868" loading="lazy" decoding="async" />
+                    </a>
+                    <figcaption>Displacement through the fitted lens model. Corner shifts exceed 200 px, and the hatched regions fail the distortion inversion check. Select the figure for the full-resolution image.</figcaption>
+                </figure>
             </div>
-            <video class="project-video" autoplay loop muted playsinline controls preload="metadata" aria-label="Comparison of calibration-board visibility in camera and LiDAR data with and without reflective tape">
-                <source src="../../assets/images/projects/lidar-camera-calibration/comparison.webm" type="video/webm">
-            </video>
-            <p class="project-media-caption">RGB and LiDAR comparison before and after adding retroreflective material to the target.</p>
+            <div class="project-copy">
+                <p>The fitted model has strong barrel distortion. Its radial polynomial becomes non-monotonic near the extreme corners, affecting about 2.5% of the sensor area. The whole-scan visualizations reject points outside a safe projection cone, as well as points behind the camera or outside the image, to avoid projecting through this invalid region.</p>
+                <p>On the image side, raw Bayer RGGB frames are converted to RGB, ArUco markers are detected, and mapped marker corners provide interpolated ChArUco corners. Iterative PnP estimates <var>T</var><sub>C←Ch</sub>. Each frame needs at least eight ChArUco corners and a board-pose reprojection RMSE no greater than 1.5 px.</p>
+                <p>All 291 frames pass the camera gate. Their median board-pose RMSE is 0.103 px and the maximum is 0.253 px. All 20 printed markers are detected throughout the sequence; two false IDs, 668 and 673, are discarded because they are outside the board's ID map. Projecting the known circle centers through each accepted board pose gives the four image targets.</p>
+            </div>
+            <div class="project-gallery calibration-figure">
+                <figure>
+                    <a href="../../assets/images/projects/lidar-camera-calibration/figures/06_charuco_pose.png" target="_blank" rel="noopener noreferrer">
+                        <img src="../../assets/images/projects/lidar-camera-calibration/figures/06_charuco_pose.webp" alt="ChArUco corner residuals, board coordinate axes, and projected circle-center targets on frame 138." width="1609" height="1465" loading="lazy" decoding="async" />
+                    </a>
+                    <figcaption>Frame 138: 20 interpolated ChArUco corners, board-pose reprojection RMSE 0.139 px, and projected L/R/T/B circle targets. Select the figure for the full-resolution image.</figcaption>
+                </figure>
+            </div>
         </section>
 
-        <div class="project-gallery">
-            <figure class="project-figure-board">
-                <img src="../../assets/images/projects/lidar-camera-calibration/calibration-board-display.jpg" alt="Calibration board combining a ChArUco pattern with four circular retroreflective targets" loading="lazy" />
-                <figcaption>The completed hybrid calibration target. ChArUco features determine the image-side board pose; the four circles define the matching LiDAR geometry.</figcaption>
-            </figure>
-        </div>
+        <section aria-labelledby="lidar">
+            <h2 id="lidar">Extracting circle centers from LiDAR returns</h2>
+            <div class="project-copy">
+                <p>The LiDAR stage starts with a fixed working volume: x from −2 to 3 m, y from −5 to −1 m, and z from −1.8 to 2.1 m. Within that crop, a reflectivity threshold above 75 isolates the border tape and circles. For frame 138, the full scan has 131,072 returns and 618 reflective points remain after cropping and thresholding.</p>
+            </div>
+            <div class="project-gallery calibration-figure">
+                <figure>
+                    <a href="../../assets/images/projects/lidar-camera-calibration/figures/08_lidar_scan_and_crop.png" target="_blank" rel="noopener noreferrer">
+                        <img src="../../assets/images/projects/lidar-camera-calibration/figures/08_lidar_scan_and_crop.webp" alt="Birds-eye LiDAR scan with crop boundaries, reflective target returns, and the crop reflectivity histogram." width="2000" height="932" loading="lazy" decoding="async" />
+                    </a>
+                    <figcaption>Reflectivity separates the border and circles from the board face and the people holding it. Select the figure for the full-resolution image.</figcaption>
+                </figure>
+            </div>
+            <div class="project-copy">
+                <p>PCA estimates the board plane from the reflective returns. Projecting onto the first two principal axes reduces the extraction problem to 2D. The minimum-area rectangle provides an in-plane alignment, and sign checks orient the vertical axis upward. Removing points within 4 cm of the 1st/99th-percentile extents suppresses the reflective border before clustering.</p>
+                <p>DBSCAN uses a 5 cm neighborhood radius and <code>min_samples = 4</code>. Each candidate center is a coordinate-wise median, recomputed using points within 16 cm of the initial center. A cluster is rejected if it has fewer than 10 points, a width or height below 4 cm, or an aspect ratio above 4. The four largest valid clusters are assigned left, right, top, and bottom roles from their coordinate extrema.</p>
+            </div>
+            <div class="project-gallery calibration-figure">
+                <figure>
+                    <a href="../../assets/images/projects/lidar-camera-calibration/figures/09_lidar_board_2d_steps.png" target="_blank" rel="noopener noreferrer">
+                        <img src="../../assets/images/projects/lidar-camera-calibration/figures/09_lidar_board_2d_steps.webp" alt="Six board-plane processing panels: PCA projection, orientation, border removal, clustering, radius filtering, and role assignment." width="2000" height="1362" loading="lazy" decoding="async" />
+                    </a>
+                    <figcaption>Frame 138 through the 2D extraction stages. Its measured left-right and top-bottom spacings are 60.5 and 60.1 cm. The display mirrors x to show the sensor-facing view; the code assigns L to the largest x in its own board-plane convention. Select the figure for the full-resolution image.</figcaption>
+                </figure>
+            </div>
+            <div class="project-copy">
+                <p>The 2D centers are lifted back onto the fitted plane. A Kabsch/SVD rigid fit aligns the ideal four-point cross to these centers and estimates <var>T</var><sub>L←B</sub>. A frame passes only if its center-fit RMSE is at most 20 mm and every pairwise spacing differs from the board model by at most 40 mm. These are observation acceptance thresholds; they do not measure the final extrinsic accuracy.</p>
+                <p>The gate accepts 282 of 291 frames, with a median board-fit RMSE of 8.0 mm and a median worst-pair spacing error of 16 mm. Frames 192 through 197, 319, 320, and 385 are rejected. In frame 192, the left circle yields only 34 returns and DBSCAN splits them into fragments of 24 and 10 points. The selected center moves about 6 cm inward, shortening the measured left-right spacing to 54 cm. The geometry check catches the failure even though the camera sees an unobstructed target.</p>
+            </div>
+            <div class="project-gallery calibration-figure">
+                <figure>
+                    <a href="../../assets/images/projects/lidar-camera-calibration/figures/12_lidar_fit_quality.png" target="_blank" rel="noopener noreferrer">
+                        <img src="../../assets/images/projects/lidar-camera-calibration/figures/12_lidar_fit_quality.webp" alt="Board-fit RMSE and worst pairwise spacing error across the sequence, with rejected frames and the fragmented left circle in frame 192." width="2000" height="949" loading="lazy" decoding="async" />
+                    </a>
+                    <figcaption>The 20 mm fit and 40 mm spacing gates reject nine frames. The inset shows how a fragmented circle biases the center in frame 192. Select the figure for the full-resolution image.</figcaption>
+                </figure>
+            </div>
+        </section>
 
-        <h2>Calibration pipeline</h2>
-        <ul class="project-key-points">
-            <li><b>Pair the observations.</b> Point-cloud <code>.npz</code> files and camera images are paired by filename, using matching filename stems to associate each scan with an image.</li>
-            <li><b>Estimate the image-side target pose.</b> Raw Bayer RGGB images are converted to RGB, ArUco markers are detected and remapped to the physical board layout, and ChArUco corners are interpolated. OpenCV's iterative PnP solver estimates the camera-to-board pose using the saved camera matrix and distortion coefficients. Frames require at least eight ChArUco corners and are rejected if their image reprojection RMSE exceeds 1.5 px.</li>
-            <li><b>Extract the target from the LiDAR scan.</b> The code crops the working volume, keeps points above a reflectivity threshold of 75, fits the board plane with PCA, and aligns it in 2D. After removing the reflective outer border, DBSCAN separates the four circles. Median-based centers and geometric filters reject sparse, tiny, or line-shaped clusters before assigning the left, right, top, and bottom roles.</li>
-            <li><b>Fit and validate the 3D board pose.</b> An SVD-based rigid alignment fits the known four-circle model to the detected LiDAR centers. A frame is accepted only when the board-fit RMSE is at most 2 cm and the maximum pairwise-spacing error is at most 4 cm.</li>
-            <li><b>Solve the extrinsics across frames.</b> The accepted LiDAR centers are matched to image pixels obtained from the ChArUco pose. The LiDAR-to-camera transform is initialized both with EPNP inside RANSAC and from the mean of per-frame rotation estimates with median translation. Each candidate is refined using SciPy's soft-L1 least squares; residuals above 6 px are removed before a final linear least-squares pass, and the solution with the lowest inlier RMSE is retained.</li>
-        </ul>
+        <section aria-labelledby="extrinsics">
+            <h2 id="extrinsics">Estimating the LiDAR-to-camera transform</h2>
+            <div class="project-copy">
+                <p>I use <var>T</var><sub>A←B</sub> to denote a homogeneous transform that maps coordinates from frame B to frame A. Here C is the camera, L the LiDAR, Ch the ChArUco board, and B the reflective board frame. The two board poses and the fixed board geometry give one extrinsic estimate per frame:</p>
+            </div>
+            <div class="calibration-equation" role="math" aria-label="Camera from LiDAR equals camera from ChArUco times ChArUco from reflective board times the inverse of LiDAR from reflective board">
+                <span><var>T</var><sub>C←L</sub> = <var>T</var><sub>C←Ch</sub> <var>T</var><sub>Ch←B</sub> (<var>T</var><sub>L←B</sub>)<sup>−1</sup></span>
+            </div>
+            <div class="project-gallery calibration-figure">
+                <figure>
+                    <a href="../../assets/images/projects/lidar-camera-calibration/figures/13_transform_chain.png" target="_blank" rel="noopener noreferrer">
+                        <img src="../../assets/images/projects/lidar-camera-calibration/figures/13_transform_chain.webp" alt="Camera, LiDAR, ChArUco, and reflective board frames connected by measured board poses, fixed geometry, and the unknown extrinsic transform." width="1993" height="1452" loading="lazy" decoding="async" />
+                    </a>
+                    <figcaption>The per-frame board poses close the transform chain through the fixed relationship between the two target frames. Select the figure for the full-resolution image.</figcaption>
+                </figure>
+            </div>
+            <div class="project-copy">
+                <p>One initialization averages the per-frame rotations and takes the median translation. The second runs EPnP inside RANSAC over all 1,128 correspondences, using 2,000 iterations and an 8 px threshold. For each LiDAR center <var>P</var><sup>L</sup><sub>ij</sub> and ChArUco-derived image target <var>p</var><sub>ij</sub>, the optimizer evaluates the distorted reprojection residual:</p>
+            </div>
+            <div class="calibration-equation" role="math" aria-label="Reprojection residual is the distorted projection of the transformed LiDAR center minus the ChArUco-derived target pixel">
+                <span><var>r</var><sub>ij</sub> = π(<var>K</var>, <var>D</var>, <var>R</var><sub>C←L</sub><var>P</var><sup>L</sup><sub>ij</sub> + <var>t</var><sub>C←L</sub>) − <var>p</var><sub>ij</sub></span>
+            </div>
+            <div class="project-copy">
+                <p>The six optimization variables are a Rodrigues rotation vector and a translation vector. Each initializer goes through SciPy least squares with a soft-L1 loss and <code>f_scale = 3 px</code>. Correspondences within 6 px after this robust step form a fixed inlier set for a final least-squares fit with linear loss. The solver retains the candidate with the lowest inlier RMSE.</p>
+            </div>
+            <div class="table-scroll">
+                <table class="evaluation-table">
+                    <caption>Optimization stages for the forward-camera run. RMSE uses the Euclidean pixel residual per correspondence.</caption>
+                    <thead><tr><th scope="col">Stage</th><th scope="col">RMSE</th><th scope="col">Evaluated points</th></tr></thead>
+                    <tbody>
+                        <tr><th scope="row">EPnP-RANSAC initialization</th><td data-label="RMSE">7.44 px</td><td data-label="Evaluated points">All 1,128; RANSAC selects 720 initial inliers</td></tr>
+                        <tr><th scope="row">Pose-pair initialization</th><td data-label="RMSE">7.60 px</td><td data-label="Evaluated points">All 1,128</td></tr>
+                        <tr><th scope="row">Soft-L1 refinement</th><td data-label="RMSE">7.28 px</td><td data-label="Evaluated points">All 1,128</td></tr>
+                        <tr><th scope="row">Final fit, selected inliers</th><td data-label="RMSE">4.03 px</td><td data-label="Evaluated points">547, selected by the 6 px cut after robust refinement</td></tr>
+                        <tr><th scope="row">Final fit, complete set</th><td data-label="RMSE">7.31 px</td><td data-label="Evaluated points">All 1,128; median error 6.18 px</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="project-copy">
+                <p>Both initializations converge to effectively the same pose, with differences below 10<sup>−8</sup> degrees and 10<sup>−6</sup> mm. The pose-pair candidate wins the inlier-RMSE comparison. Because inlier membership stays fixed during the last fit, a few retained points finish above 6 px and a few excluded points finish below it.</p>
+                <p>The data cover a narrow range of target poses. Board distance is 2.77 to 3.50 m, tilt reaches 26°, and the circle targets occupy image columns 603 to 1597 and rows 513 to 1016. Nearer, farther, higher, and lower placements are absent from this sequence.</p>
+            </div>
+            <div class="project-gallery calibration-figure">
+                <figure>
+                    <a href="../../assets/images/projects/lidar-camera-calibration/figures/14_correspondences.png" target="_blank" rel="noopener noreferrer">
+                        <img src="../../assets/images/projects/lidar-camera-calibration/figures/14_correspondences.webp" alt="All 1128 target pixels overlaid in the image and their corresponding LiDAR centers shown in top and front views." width="2000" height="969" loading="lazy" decoding="async" />
+                    </a>
+                    <figcaption>The accepted frames contribute four correspondences each. Image and LiDAR views show the limited pose coverage. Select the figure for the full-resolution image.</figcaption>
+                </figure>
+            </div>
+        </section>
 
-        <h2>Diagnostics and output</h2>
-        <div class="project-copy">
-            <p>The pipeline reports aggregate and per-frame reprojection statistics, board-fit residuals, inlier counts, and pose-consistency checks. Rerun views overlay the target and projected LiDAR centers, visualize residual vectors in 2D and 3D, and make problematic frames easy to inspect.</p>
-            <p>The final artifact stores both camera-from-LiDAR and LiDAR-from-camera 4×4 transforms, rotation and translation vectors, camera intrinsics and distortion, per-frame transforms, and per-point error and inlier metadata in NPZ, with optional JSON export.</p>
-        </div>
+        <section aria-labelledby="results">
+            <h2 id="results">The fitted transform and its evaluation</h2>
+            <div class="project-copy">
+                <p>The fitted camera-from-LiDAR transform is shown below, with translation in meters. Its translation column expresses the LiDAR origin in camera coordinates. The camera center in LiDAR coordinates comes from the inverse transform.</p>
+            </div>
+            <div class="calibration-equation" role="math" aria-label="Fitted four by four camera-from-LiDAR transform, translation in meters">
+                <pre>T<sub>C←L</sub> = [ -0.99935   0.03585   0.00366   0.05322
+          -0.00385  -0.00526  -0.99998  -0.28064
+          -0.03583  -0.99934   0.00539  -0.45201
+           0         0         0         1       ]</pre>
+            </div>
+            <div class="project-copy">
+                <p>The camera center is (+0.036, −0.455, −0.278) m in the LiDAR frame. Its optical axis points approximately along LiDAR −y, with direction (−0.036, −0.999, +0.005). The full-precision forward and inverse transforms are in the <a href="data/summary.json">run summary</a>.</p>
+                <p>Frame 138 illustrates the fit at the board. Its left, right, top, and bottom centers have errors of 1.9, 4.2, 2.3, and 2.2 px, respectively, for a frame RMSE of 2.78 px. The border and individual circle returns provide a visual check beyond the four center correspondences.</p>
+            </div>
+            <div class="project-gallery calibration-figure">
+                <figure>
+                    <a href="../../assets/images/projects/lidar-camera-calibration/figures/16_reprojection_overlay.png" target="_blank" rel="noopener noreferrer">
+                        <img src="../../assets/images/projects/lidar-camera-calibration/figures/16_reprojection_overlay.webp" alt="Projected LiDAR border and circle returns on frame 138, with camera targets and LiDAR centers, plus a close-up of the right circle." width="2000" height="1101" loading="lazy" decoding="async" />
+                    </a>
+                    <figcaption>Frame 138 under the final transform. White crosses are camera-derived targets; rings are projected LiDAR centers. Select the figure for the full-resolution image.</figcaption>
+                </figure>
+            </div>
+            <div class="project-copy">
+                <p>The 4.03 px figure describes the 547 selected inliers, about 48% of the correspondence set. The all-point RMSE remains 7.31 px. Both are fitting residuals on the calibration sequence; this run does not provide a held-out accuracy measurement. The intrinsic RMS of 0.115 px and median camera board-pose RMSE of 0.103 px evaluate different estimation steps.</p>
+                <p>Per-frame errors vary through the sequence. Comparing each individual pose-pair estimate with the pooled solution gives median differences of 0.81° in rotation and 31 mm in translation. These differences describe consistency across frames, not error against a ground-truth extrinsic transform.</p>
+            </div>
+            <div class="project-gallery calibration-figure">
+                <figure>
+                    <a href="../../assets/images/projects/lidar-camera-calibration/figures/18_per_frame_error.png" target="_blank" rel="noopener noreferrer">
+                        <img src="../../assets/images/projects/lidar-camera-calibration/figures/18_per_frame_error.webp" alt="Per-frame reprojection RMSE, horizontal and vertical mean residuals, and retained inlier counts." width="2000" height="902" loading="lazy" decoding="async" />
+                    </a>
+                    <figcaption>Per-frame diagnostics under the final transform. Gaps mark frames rejected before the extrinsic fit. Select the figure for the full-resolution image.</figcaption>
+                </figure>
+            </div>
+        </section>
 
-        <section class="project-media-section">
-            <h2>Road-test result</h2>
-            <iframe class="project-video-embed" src="https://www.youtube.com/embed/YBAcntvJWEQ" title="LiDAR points projected onto camera images during a drive around the IIIT Hyderabad campus" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
-            <p class="project-media-caption">LiDAR points projected into the camera view during a complete drive around the IIIT Hyderabad campus. <a href="https://youtu.be/YBAcntvJWEQ" target="_blank" rel="noopener noreferrer">Open on YouTube ↗</a></p>
+        <section aria-labelledby="residuals">
+            <h2 id="residuals">What the residuals say about sampling and motion</h2>
+            <div class="project-copy">
+                <p>The residual field helps separate circle-specific bias from effects shared by an entire frame. Mean residuals for individual circle roles are only 1 to 2 px. Removing those means reduces the all-point RMSE from 7.31 to 7.09 px, so a fixed bias in one circle's center explains little of the remaining error.</p>
+                <p>Vertical scatter is larger than horizontal scatter: standard deviations are 6.3 px and 3.7 px, respectively. A circle spans only four or five LiDAR scan lines, roughly 3 cm apart, so its observed vertical extent is about 19 cm despite a 24 cm design diameter. That sampling pattern is consistent with greater uncertainty in the vertical center.</p>
+            </div>
+            <div class="project-gallery calibration-figure">
+                <figure>
+                    <a href="../../assets/images/projects/lidar-camera-calibration/figures/20_residual_field.png" target="_blank" rel="noopener noreferrer">
+                        <img src="../../assets/images/projects/lidar-camera-calibration/figures/20_residual_field.webp" alt="Reprojection residual arrows over the image and scatter plots split by circle role." width="2000" height="958" loading="lazy" decoding="async" />
+                    </a>
+                    <figcaption>Residual directions and magnitudes across all 1,128 correspondences. Image-plane arrows are magnified eightfold. Select the figure for the full-resolution image.</figcaption>
+                </figure>
+            </div>
+            <div class="project-copy">
+                <p>Averaging the four residuals within each frame exposes a shared image shift with an RMS magnitude of 4.4 px. Subtracting that shift reduces the all-point RMSE to 5.87 px; removing the circle means as well gives 5.63 px. This is a post-hoc decomposition of the residuals. Those per-frame shifts are not corrections applied by the extrinsic solver.</p>
+                <p>The horizontal shift correlates with horizontal target velocity, estimated by central differences of the target centroid between neighboring frames. The correlation is −0.69, with a slope of −0.107 px per (px/frame). At the measured 103 ms frame period, this is consistent with the LiDAR sampling the moving target about 11 ms before the camera exposure. It is an inferred timing explanation; the run does not independently measure that delay.</p>
+                <p>The vertical correlation is weak (−0.11), and the board mostly moves sideways. Predicting shifts from the recorded camera-LiDAR timestamp gaps also gives a weak match (about −0.16). Together, these observations suggest a consistent sampling offset as a candidate cause of the shared residual, while per-frame timestamp jitter does not explain it well.</p>
+            </div>
+            <div class="project-gallery calibration-figure">
+                <figure>
+                    <a href="../../assets/images/projects/lidar-camera-calibration/figures/21_residual_diagnosis.png" target="_blank" rel="noopener noreferrer">
+                        <img src="../../assets/images/projects/lidar-camera-calibration/figures/21_residual_diagnosis.webp" alt="Horizontal and vertical frame shifts plotted against target velocity, with an RMSE comparison after subtracting residual components." width="2000" height="842" loading="lazy" decoding="async" />
+                    </a>
+                    <figcaption>The horizontal motion relationship and residual decomposition support investigating capture timing. Subtracted components describe the error structure, not a validated timing correction. Select the figure for the full-resolution image.</figcaption>
+                </figure>
+            </div>
+        </section>
+
+        <section aria-labelledby="capture">
+            <h2 id="capture">Changes I would make to data capture</h2>
+            <div class="project-copy">
+                <p>I would first hold the board stationary for each paired capture, then repeat the residual analysis. For moving captures, each LiDAR <code>.npz</code> already contains a per-point <code>t</code> field that could support motion compensation. That would require an explicit timing and motion model; it is not part of the reported fit.</p>
+                <p>I would also sample the target at more depths and image heights. The current horizontal band and limited distance range leave the fit weakly tested outside those poses, especially for translation along the viewing direction. Larger circles or closer captures would increase the number of vertical scan lines through each circle. For the lens, corner projections need a valid distortion model or exclusion from the usable image region.</p>
+            </div>
+        </section>
+
+        <section class="project-media-section" aria-labelledby="road-test">
+            <h2 id="road-test">Projection on a campus drive</h2>
+            <iframe class="project-video-embed" src="https://www.youtube.com/embed/YBAcntvJWEQ" title="LiDAR points projected into camera images during a drive around the IIIT Hyderabad campus" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+            <p class="project-media-caption">Bodhyaan's campus-drive overlay provides a separate qualitative view of camera-LiDAR alignment. The numerical results above refer to the forward-camera target sequence.</p>
+        </section>
+
+        <section class="calibration-records" aria-labelledby="records">
+            <h2 id="records">Implementation and run records</h2>
+            <div class="project-copy">
+                <p>The implementation separates image pose estimation (<code>imageStuff.py</code>), LiDAR clustering (<code>cluster2DpointsLimits.py</code>), rigid board fitting (<code>fitBoardPose3D.py</code>), and pooled extrinsic estimation (<code>finalLidarCameraCalibration.py</code>). Diagnostics report board-fit residuals, per-frame image errors, and pose consistency, with Rerun views for inspecting overlays and residual vectors.</p>
+                <p>The calibration output stores both 4 × 4 transform directions, rotation and translation vectors, fixed camera intrinsics and distortion, per-frame transforms, and per-point residual and inlier metadata in NPZ, with optional JSON export. The measured values and figures in this post come from the default-argument run documented in the <a href="data/method-notes.md">method and figure notes</a>. The <a href="data/summary.json">machine-readable summary</a> and <a href="data/pipeline-log.txt">complete pipeline log</a> are preserved with this page.</p>
+            </div>
         </section>
 
         <footer class="project-page-footer">
-            <a href="../index.html">← Back to Projects</a>
+            <a href="../index.html">← Back to projects</a>
         </footer>
     </main>
 

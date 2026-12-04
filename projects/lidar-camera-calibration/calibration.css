@@ -1,0 +1,124 @@
+/* Styles scoped to the calibration article. */
+.calibration-article section,
+.calibration-article h2 {
+    scroll-margin-top: 85px;
+}
+
+.calibration-article .project-copy {
+    max-width: 78ch;
+}
+
+.calibration-article .project-copy p {
+    margin: 0 0 1em;
+    max-width: none;
+}
+
+.calibration-article code {
+    font-size: 0.9em;
+    overflow-wrap: anywhere;
+}
+
+.calibration-contents {
+    padding: 18px 22px;
+    margin: 28px 0 36px;
+    background: var(--surface);
+    border: 1px solid var(--divider);
+}
+
+.calibration-contents > span {
+    color: var(--blue1);
+    font-weight: 600;
+}
+
+.calibration-contents ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    padding: 0;
+    margin: 10px 0 0;
+    list-style: none;
+}
+
+.calibration-contents a {
+    display: inline-block;
+    padding: 4px 0;
+}
+
+.calibration-article .calibration-figure img {
+    height: auto;
+    max-height: none;
+}
+
+.calibration-figure a {
+    display: block;
+}
+
+.calibration-article a:focus-visible {
+    outline: 2px solid var(--pink1);
+    outline-offset: 4px;
+}
+
+.calibration-equation {
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-x: auto;
+    margin: 18px 0 28px;
+    padding: 18px 22px;
+    background: var(--surface);
+    border: 1px solid var(--divider);
+}
+
+.calibration-equation > span {
+    display: block;
+    width: max-content;
+    max-width: none;
+    font-size: 1.1rem;
+}
+
+.calibration-equation pre {
+    width: max-content;
+    margin: 0;
+    font-size: 0.95rem;
+    line-height: 1.8;
+    letter-spacing: 0;
+}
+
+.calibration-sequence {
+    margin: 26px 0;
+    max-width: 820px;
+}
+
+.calibration-sequence .project-video {
+    height: auto;
+    max-height: none;
+}
+
+.calibration-sequence figcaption {
+    margin-top: 10px;
+    font-size: 0.9rem;
+    line-height: 1.6;
+}
+
+.calibration-article .table-scroll {
+    margin: 18px 0 26px;
+}
+
+.calibration-records {
+    border-top: 1px solid var(--divider);
+    margin-top: 32px;
+}
+
+@media (max-width: 700px) {
+    .calibration-article h1 {
+        font-size: 1.8rem;
+        line-height: 1.25;
+    }
+
+    .calibration-equation {
+        padding: 14px;
+    }
+
+    .calibration-contents {
+        padding: 16px;
+    }
+}
